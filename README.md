@@ -29,7 +29,7 @@ Native Android app (`com.ampwgen_android`) with 1:1 feature and design parity wi
 
 ### Prerequisites
 - Android Studio (or JDK 17/21 + Android SDK)
-- Android SDK `compileSdk = 36`, `targetSdk = 35`, `minSdk = 26`
+- Android SDK `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`
 
 ### Commands
 ```powershell

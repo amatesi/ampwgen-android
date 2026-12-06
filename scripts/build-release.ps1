@@ -55,8 +55,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Release build failed" }
 
     $releasesDir = Resolve-Path (Join-Path $RepoRoot "..\ampwgen-releases")
-    $aabSrc = Join-Path $RepoRoot "app\build\outputs\bundle\release\app-release.aab"
-    $apkSrc = Join-Path $RepoRoot "app\build\outputs\apk\release\app-release.apk"
+    $appBuildDir = Join-Path $env:TEMP "ampwgen-android-build\app"
+    $aabSrc = Join-Path $appBuildDir "outputs\bundle\release\app-release.aab"
+    $apkSrc = Join-Path $appBuildDir "outputs\apk\release\app-release.apk"
 
     $aabDst = Join-Path $releasesDir "ampwgen-android-$version.aab"
     $apkDst = Join-Path $releasesDir "ampwgen-android-$version.apk"

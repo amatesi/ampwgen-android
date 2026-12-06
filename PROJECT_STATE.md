@@ -3,10 +3,10 @@
 *Last updated: 2026-12-06*
 
 ## Current Status
-- **Version:** `1.0.0` (`versionCode = 1`, 1:1 feature parity with `ampwgen` browser extension `v1.0.0` and `ampwgen-web` `v1.0.0`)
+- **Version:** `1.0.0` (`versionCode = 2`, 1:1 feature parity with `ampwgen` browser extension `v1.0.0` and `ampwgen-web` `v1.0.0`)
 - **App Name:** `ampwGEN`
 - **Package Name:** `com.ampwgen_android`
-- **SDK Targets:** `minSdk = 26` (Android 8.0+), `compileSdk = 36`, `targetSdk = 35`
+- **SDK Targets:** `minSdk = 26` (Android 8.0+), `compileSdk = 36`, `targetSdk = 36`
 - **Distribution:** Google Play (`andreamatesi@gmail.com`) + `..\ampwgen-releases\ampwgen-android-1.0.0.{aab,apk}`
 - **Readiness:**
   - Native Kotlin + Jetpack Compose (Material 3) with zero Android permissions (not even `INTERNET`).
