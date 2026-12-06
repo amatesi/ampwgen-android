@@ -62,18 +62,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ampwgen_android.BuildConfig
 import com.ampwgen_android.core.LogoQuotes
 import com.ampwgen_android.core.PassphraseGenerator
 import com.ampwgen_android.core.SeparatorOption
 import com.ampwgen_android.ui.components.AmpwGenLogo
 import com.ampwgen_android.ui.components.InfoBottomSheet
 import com.ampwgen_android.ui.theme.AmpwGenColors
+import com.ampwgen_android.ui.theme.AmpwGenMono
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -135,7 +134,6 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
         val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val heightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         val isWideWindow = maxWidth >= 640.dp
-        val viewportHeight = maxHeight
 
         // Radial green gradient matching ampwgen-web (bottom-right #d7f0b2 -> #009933)
         Box(
@@ -155,20 +153,18 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                 .safeDrawingPadding(),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = if (isWideWindow) 28.dp else 16.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // Header pinned cleanly at the top
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 820.dp)
-                        .heightIn(min = (viewportHeight - 48.dp).coerceAtLeast(0.dp)),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                        .padding(horizontal = if (isWideWindow) 28.dp else 16.dp)
+                        .padding(top = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    // Header row: Logo (tap/hover for quotes) + Info button
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -225,20 +221,29 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                                 fontSize = 13.sp,
                                 lineHeight = 18.sp,
                                 color = AmpwGenColors.ToastYellow,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }
                     }
+                }
 
-                    // Optical-center spacer above generator panel
-                    Spacer(modifier = Modifier.weight(0.45f, fill = true))
-
+                // Centered generator stage — fits cleanly in viewport (zero scroll on phones, native overscroll feel)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = if (isWideWindow) 28.dp else 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     // Main frosted generator panel
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = AmpwGenColors.Surface,
                         border = BorderStroke(1.dp, AmpwGenColors.BorderSubtle),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 820.dp),
                     ) {
                         Column(
                             modifier = Modifier
@@ -272,14 +277,14 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                                     SelectionContainer {
                                         Text(
                                             text = passphrase,
-                                            fontFamily = FontFamily.Monospace,
+                                            fontFamily = AmpwGenMono,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = when {
-                                                passphrase.length > 42 -> 17.sp
-                                                passphrase.length > 30 -> 20.sp
-                                                else -> 23.sp
+                                                passphrase.length > 42 -> 16.sp
+                                                passphrase.length > 30 -> 19.sp
+                                                else -> 22.sp
                                             },
-                                            lineHeight = 30.sp,
+                                            lineHeight = 28.sp,
                                             textAlign = TextAlign.Center,
                                             color = AmpwGenColors.TextPrimary,
                                         )
@@ -391,20 +396,56 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                             }
                         }
                     }
+                }
 
-                    // Optical-center spacer + subtle grounded privacy footer
-                    Spacer(modifier = Modifier.weight(1f, fill = true))
-
-                    Text(
-                        text = "100% local \u00B7 Zero permissions \u00B7 SecureRandom \u00B7 v${BuildConfig.VERSION_NAME}",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        color = AmpwGenColors.TextMuted,
-                        textAlign = TextAlign.Center,
+                // ampwgen-web style full-width footer bar
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(AmpwGenColors.SurfaceStrong),
+                ) {
+                    HorizontalDivider(color = AmpwGenColors.BorderSubtle)
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 4.dp),
-                    )
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "100% local",
+                            fontFamily = AmpwGenMono,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = AmpwGenColors.TextMuted,
+                        )
+                        Text(
+                            text = "|",
+                            fontFamily = AmpwGenMono,
+                            fontSize = 12.sp,
+                            color = AmpwGenColors.BorderStrong,
+                        )
+                        Text(
+                            text = "Zero Permissions",
+                            fontFamily = AmpwGenMono,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = AmpwGenColors.TextMuted,
+                        )
+                        Text(
+                            text = "|",
+                            fontFamily = AmpwGenMono,
+                            fontSize = 12.sp,
+                            color = AmpwGenColors.BorderStrong,
+                        )
+                        Text(
+                            text = "SecureRandom",
+                            fontFamily = AmpwGenMono,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = AmpwGenColors.TextMuted,
+                        )
+                    }
                 }
             }
         }
@@ -500,7 +541,7 @@ private fun WordsControl(
             )
             Text(
                 text = wordCount.toString(),
-                fontFamily = FontFamily.Monospace,
+                fontFamily = AmpwGenMono,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = AmpwGenColors.ToastYellow,
@@ -549,7 +590,7 @@ private fun WordsControl(
             for (n in PassphraseGenerator.MIN_WORDS..PassphraseGenerator.MAX_WORDS) {
                 Text(
                     text = n.toString(),
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = AmpwGenMono,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = AmpwGenColors.TextMuted,
@@ -616,7 +657,7 @@ private fun SeparatorControl(
                 ) {
                     Text(
                         text = selectedOption.label,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = AmpwGenMono,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
                         color = AmpwGenColors.DropdownText,
@@ -639,7 +680,7 @@ private fun SeparatorControl(
                         text = {
                             Text(
                                 text = option.label,
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = AmpwGenMono,
                                 fontWeight = if (option == selectedOption) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 15.sp,
                                 color = AmpwGenColors.DropdownText,

@@ -4,6 +4,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import com.ampwgen_android.R
+
+/**
+ * Bundled Cascadia Mono (100% local, zero network calls) matching ampwgen-web's --font-mono.
+ */
+val AmpwGenMono: FontFamily = FontFamily(
+    Font(R.font.cascadia_mono_regular, FontWeight.Normal),
+    Font(R.font.cascadia_mono_bold, FontWeight.Bold),
+)
 
 /**
  * Design tokens ported 1:1 from ampwgen-web/styles.css.
