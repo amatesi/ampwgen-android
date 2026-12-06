@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,9 +37,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ampwgen_android.BuildConfig
 import com.ampwgen_android.core.LogoQuotes
 import com.ampwgen_android.core.PassphraseGenerator
 import com.ampwgen_android.core.SeparatorOption
@@ -132,6 +135,7 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
         val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val heightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         val isWideWindow = maxWidth >= 640.dp
+        val viewportHeight = maxHeight
 
         // Radial green gradient matching ampwgen-web (bottom-right #d7f0b2 -> #009933)
         Box(
@@ -160,7 +164,8 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 820.dp),
+                        .widthIn(max = 820.dp)
+                        .heightIn(min = (viewportHeight - 48.dp).coerceAtLeast(0.dp)),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     // Header row: Logo (tap/hover for quotes) + Info button
@@ -224,6 +229,9 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                             )
                         }
                     }
+
+                    // Optical-center spacer above generator panel
+                    Spacer(modifier = Modifier.weight(0.45f, fill = true))
 
                     // Main frosted generator panel
                     Surface(
@@ -384,7 +392,19 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    // Optical-center spacer + subtle grounded privacy footer
+                    Spacer(modifier = Modifier.weight(1f, fill = true))
+
+                    Text(
+                        text = "100% local \u00B7 Zero permissions \u00B7 SecureRandom \u00B7 v${BuildConfig.VERSION_NAME}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = AmpwGenColors.TextMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                    )
                 }
             }
         }
@@ -456,6 +476,7 @@ private fun ActionButtons(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WordsControl(
     wordCount: Int,
@@ -479,24 +500,43 @@ private fun WordsControl(
             )
             Text(
                 text = wordCount.toString(),
+                fontFamily = FontFamily.Monospace,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = AmpwGenColors.ToastYellow,
             )
         }
 
+        // Tactile circular magenta thumb + rounded pill track matching ampwgen-web 1:1
         Slider(
             value = wordCount.toFloat(),
-            onValueChange = { onWordCountChange(it.roundToInt().coerceIn(PassphraseGenerator.MIN_WORDS, PassphraseGenerator.MAX_WORDS)) },
+            onValueChange = {
+                onWordCountChange(
+                    it.roundToInt().coerceIn(PassphraseGenerator.MIN_WORDS, PassphraseGenerator.MAX_WORDS),
+                )
+            },
             valueRange = PassphraseGenerator.MIN_WORDS.toFloat()..PassphraseGenerator.MAX_WORDS.toFloat(),
             steps = PassphraseGenerator.MAX_WORDS - PassphraseGenerator.MIN_WORDS - 1,
-            colors = SliderDefaults.colors(
-                thumbColor = AmpwGenColors.Accent,
-                activeTrackColor = Color(0x66FFFFFF),
-                inactiveTrackColor = Color(0x47FFFFFF),
-                activeTickColor = Color.Transparent,
-                inactiveTickColor = Color.Transparent,
-            ),
+            thumb = {
+                Surface(
+                    shape = CircleShape,
+                    color = AmpwGenColors.Accent,
+                    border = BorderStroke(3.dp, Color.White),
+                    modifier = Modifier
+                        .size(28.dp)
+                        .shadow(4.dp, CircleShape),
+                ) {}
+            },
+            track = {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color(0x47FFFFFF),
+                    border = BorderStroke(1.dp, Color(0x40FFFFFF)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp),
+                ) {}
+            },
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -509,8 +549,9 @@ private fun WordsControl(
             for (n in PassphraseGenerator.MIN_WORDS..PassphraseGenerator.MAX_WORDS) {
                 Text(
                     text = n.toString(),
+                    fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = AmpwGenColors.TextMuted,
                 )
             }
