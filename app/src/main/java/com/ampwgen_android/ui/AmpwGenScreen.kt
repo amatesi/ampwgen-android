@@ -103,8 +103,10 @@ import com.ampwgen_android.ui.theme.AmpwGenColors
 import com.ampwgen_android.ui.theme.AmpwGenMono
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 @Composable
 fun AmpwGenScreen(generator: PassphraseGenerator) {
@@ -283,49 +285,56 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                     }
                 }
 
-                // Centered generator stage with tactile rubber-band drag & spring-back (zero idle redraws)
+                // Centered generator stage with progressive asymptotic rubber-band physics (zero idle redraws)
                 val scope = rememberCoroutineScope()
                 val rubberBandY = remember { Animatable(0f) }
-                val maxPullPx = with(LocalDensity.current) { 48.dp.toPx() }
+                val density = LocalDensity.current
+                val maxPullPx = with(density) { 140.dp.toPx() }
+                val resistancePx = with(density) { 220.dp.toPx() }
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .pointerInput(Unit) {
+                        .pointerInput(maxPullPx, resistancePx) {
+                            var rawDragY = 0f
+                            val releaseSpring = spring<Float>(
+                                dampingRatio = 0.58f,
+                                stiffness = 280f,
+                            )
                             detectVerticalDragGestures(
+                                onDragStart = {
+                                    // Recover equivalent raw drag if user catches the card mid-bounce
+                                    val cur = rubberBandY.value.coerceIn(-maxPullPx * 0.95f, maxPullPx * 0.95f)
+                                    val absCur = abs(cur)
+                                    rawDragY = if (absCur < 0.5f) {
+                                        0f
+                                    } else {
+                                        sign(cur) * (absCur * resistancePx) / (maxPullPx - absCur)
+                                    }
+                                },
                                 onVerticalDrag = { _, dragAmount ->
-                                    val next = (rubberBandY.value + dragAmount * 0.35f)
-                                        .coerceIn(-maxPullPx, maxPullPx)
-                                    scope.launch { rubberBandY.snapTo(next) }
+                                    rawDragY += dragAmount
+                                    val absDrag = abs(rawDragY)
+                                    val easedY = sign(rawDragY) * (maxPullPx * absDrag) / (absDrag + resistancePx)
+                                    scope.launch { rubberBandY.snapTo(easedY) }
                                 },
                                 onDragEnd = {
-                                    scope.launch {
-                                        rubberBandY.animateTo(
-                                            targetValue = 0f,
-                                            animationSpec = spring(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                stiffness = Spring.StiffnessMediumLow,
-                                            ),
-                                        )
-                                    }
+                                    rawDragY = 0f
+                                    scope.launch { rubberBandY.animateTo(0f, animationSpec = releaseSpring) }
                                 },
                                 onDragCancel = {
-                                    scope.launch {
-                                        rubberBandY.animateTo(
-                                            targetValue = 0f,
-                                            animationSpec = spring(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                stiffness = Spring.StiffnessMediumLow,
-                                            ),
-                                        )
-                                    }
+                                    rawDragY = 0f
+                                    scope.launch { rubberBandY.animateTo(0f, animationSpec = releaseSpring) }
                                 },
                             )
                         }
                         .padding(horizontal = if (isWideWindow) 28.dp else 16.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val stretchFraction = (abs(rubberBandY.value) / maxPullPx).coerceIn(0f, 1f)
+                    val elasticScale = 1f - (stretchFraction * 0.015f)
+
                     // Main frosted generator panel
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -334,7 +343,11 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 820.dp)
-                            .graphicsLayer { translationY = rubberBandY.value },
+                            .graphicsLayer {
+                                translationY = rubberBandY.value
+                                scaleX = elasticScale
+                                scaleY = elasticScale
+                            },
                     ) {
                         Column(
                             modifier = Modifier
