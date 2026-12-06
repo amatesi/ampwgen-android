@@ -16,3 +16,7 @@ Thumbs.db
 *.jks
 *.keystore
 keystore.properties
+
+# Private internal agent & roadmap notes
+AGENTS.md
+PROJECT_STATE.md
