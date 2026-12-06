@@ -7,6 +7,9 @@ import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -16,6 +19,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -56,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,13 +77,18 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,6 +102,7 @@ import com.ampwgen_android.ui.components.InfoBottomSheet
 import com.ampwgen_android.ui.theme.AmpwGenColors
 import com.ampwgen_android.ui.theme.AmpwGenMono
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -209,15 +220,31 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
+                                .padding(top = 12.dp)
                                 .size(44.dp)
                                 .clip(CircleShape)
                                 .clickable { showInfoSheet = true }
                                 .semantics { contentDescription = "About ampwGEN and links" },
                         ) {
-                            Text(
-                                text = "\u2139\uFE0F",
-                                fontSize = 24.sp,
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFF1E88E5),
+                                border = BorderStroke(1.5.dp, Color(0xE6FFFFFF)),
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .shadow(4.dp, CircleShape),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "i",
+                                        fontFamily = FontFamily.Serif,
+                                        fontStyle = FontStyle.Italic,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 18.sp,
+                                        color = Color.White,
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -256,12 +283,46 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                     }
                 }
 
-                // Centered generator stage — fits cleanly in viewport (zero scroll on phones, native overscroll feel)
+                // Centered generator stage with tactile rubber-band drag & spring-back (zero idle redraws)
+                val scope = rememberCoroutineScope()
+                val rubberBandY = remember { Animatable(0f) }
+                val maxPullPx = with(LocalDensity.current) { 48.dp.toPx() }
+
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onVerticalDrag = { _, dragAmount ->
+                                    val next = (rubberBandY.value + dragAmount * 0.35f)
+                                        .coerceIn(-maxPullPx, maxPullPx)
+                                    scope.launch { rubberBandY.snapTo(next) }
+                                },
+                                onDragEnd = {
+                                    scope.launch {
+                                        rubberBandY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
+                                        )
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch {
+                                        rubberBandY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
+                                        )
+                                    }
+                                },
+                            )
+                        }
                         .padding(horizontal = if (isWideWindow) 28.dp else 16.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -272,7 +333,8 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                         border = BorderStroke(1.dp, AmpwGenColors.BorderSubtle),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 820.dp),
+                            .widthIn(max = 820.dp)
+                            .graphicsLayer { translationY = rubberBandY.value },
                     ) {
                         Column(
                             modifier = Modifier
