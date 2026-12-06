@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <group
+        android:scaleX="0.66"
+        android:scaleY="0.66"
+        android:translateX="21.76"
+        android:translateY="21.76">
+        <!-- Inner dark circle -->
+        <path
+            android:pathData="M64,24 A42,42 0 1,0 64,108 A42,42 0 1,0 64,24 Z"
+            android:fillColor="#07151B" />
+        <!-- Shackle -->
+        <path
+            android:pathData="M43,60 V45 A21,21 0 0,1 85,45 V60"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="11"
+            android:strokeLineCap="butt" />
+        <!-- Lock body with 4-band mint-to-teal gradient -->
+        <path
+            android:pathData="M37,59 H91 A7,7 0 0,1 98,66 V97 A7,7 0 0,1 91,104 H37 A7,7 0 0,1 30,97 V66 A7,7 0 0,1 37,59 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="64"
+                    android:startY="59"
+                    android:endX="64"
+                    android:endY="104">
+                    <item android:offset="0.0" android:color="#E8FFF0" />
+                    <item android:offset="0.18" android:color="#E8FFF0" />
+                    <item android:offset="0.181" android:color="#3CE89E" />
+                    <item android:offset="0.44" android:color="#3CE89E" />
+                    <item android:offset="0.441" android:color="#19B8A8" />
+                    <item android:offset="0.72" android:color="#19B8A8" />
+                    <item android:offset="0.721" android:color="#0D8F94" />
+                    <item android:offset="1.0" android:color="#0D8F94" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Three vertical slots -->
+        <path
+            android:pathData="M42,72 H46 A2,2 0 0,1 48,74 V88 A2,2 0 0,1 46,90 H42 A2,2 0 0,1 40,88 V74 A2,2 0 0,1 42,72 Z"
+            android:fillColor="#07151B" />
+        <path
+            android:pathData="M62,72 H66 A2,2 0 0,1 68,74 V88 A2,2 0 0,1 66,90 H62 A2,2 0 0,1 60,88 V74 A2,2 0 0,1 62,72 Z"
+            android:fillColor="#07151B" />
+        <path
+            android:pathData="M82,72 H86 A2,2 0 0,1 88,74 V88 A2,2 0 0,1 86,90 H82 A2,2 0 0,1 80,88 V74 A2,2 0 0,1 82,72 Z"
+            android:fillColor="#07151B" />
+    </group>
+</vector>
