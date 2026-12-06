@@ -6,6 +6,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -75,6 +81,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ampwgen_android.core.LogoQuotes
@@ -214,22 +221,37 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                         }
                     }
 
-                    // Optional quote pill (mobile tap alternative to desktop logo hover)
-                    activeQuote?.let { quote ->
-                        Surface(
-                            onClick = { activeQuote = null },
-                            shape = RoundedCornerShape(10.dp),
-                            color = AmpwGenColors.SurfaceStrong,
-                            border = BorderStroke(1.dp, AmpwGenColors.BorderSubtle),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = quote,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                color = AmpwGenColors.ToastYellow,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
+                    // Fixed 3-line quote slot (prevents any vertical layout shift when tapping logo)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(68.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        activeQuote?.let { quote ->
+                            Surface(
+                                onClick = { activeQuote = null },
+                                shape = RoundedCornerShape(10.dp),
+                                color = AmpwGenColors.SurfaceStrong,
+                                border = BorderStroke(1.dp, AmpwGenColors.BorderSubtle),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    Text(
+                                        text = quote,
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = AmpwGenColors.ToastYellow,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -685,7 +707,11 @@ private fun WordsControl(
             }
         }
 
-        if (wordCount <= 2) {
+        AnimatedVisibility(
+            visible = wordCount <= 2,
+            enter = expandVertically(animationSpec = tween(180)) + fadeIn(animationSpec = tween(180)),
+            exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(180)),
+        ) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = AmpwGenColors.WarnBg,
