@@ -7,11 +7,13 @@ import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,14 +56,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -81,6 +92,7 @@ import kotlin.math.roundToInt
 fun AmpwGenScreen(generator: PassphraseGenerator) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val uriHandler = LocalUriHandler.current
 
     var wordCount by rememberSaveable { mutableIntStateOf(PassphraseGenerator.DEFAULT_WORDS) }
     var selectedSeparatorMode by rememberSaveable { mutableStateOf(PassphraseGenerator.RANDOM_MODE) }
@@ -187,23 +199,18 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                                 .padding(horizontal = 4.dp, vertical = 2.dp),
                         )
 
-                        Surface(
-                            onClick = { showInfoSheet = true },
-                            shape = CircleShape,
-                            color = AmpwGenColors.Surface,
-                            border = BorderStroke(1.dp, AmpwGenColors.BorderSubtle),
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .clickable { showInfoSheet = true }
                                 .semantics { contentDescription = "About ampwGEN and links" },
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "i",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AmpwGenColors.TextPrimary,
-                                )
-                            }
+                            Text(
+                                text = "\u2139\uFE0F",
+                                fontSize = 24.sp,
+                            )
                         }
                     }
 
@@ -398,52 +405,35 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                     }
                 }
 
-                // ampwgen-web style full-width footer bar
-                Column(
+                // Rounded frosted footer card matching ampwgen browser extension
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = AmpwGenColors.Surface,
+                    border = BorderStroke(1.dp, AmpwGenColors.BorderSubtle),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(AmpwGenColors.SurfaceStrong),
+                        .widthIn(max = 820.dp)
+                        .padding(horizontal = if (isWideWindow) 28.dp else 16.dp)
+                        .padding(bottom = 12.dp),
                 ) {
-                    HorizontalDivider(color = AmpwGenColors.BorderSubtle)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "100% local",
-                            fontFamily = AmpwGenMono,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = AmpwGenColors.TextMuted,
+                        FooterLink(
+                            label = "\uD83C\uDF10 ampwgen.pwrusr.com",
+                            onClick = { uriHandler.openUri("https://ampwgen.pwrusr.com") },
                         )
-                        Text(
-                            text = "|",
-                            fontFamily = AmpwGenMono,
-                            fontSize = 12.sp,
-                            color = AmpwGenColors.BorderStrong,
+                        FooterLink(
+                            label = "\uD83D\uDCBB GitHub",
+                            onClick = { uriHandler.openUri("https://github.com/amatesi") },
                         )
-                        Text(
-                            text = "Zero Permissions",
-                            fontFamily = AmpwGenMono,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = AmpwGenColors.TextMuted,
-                        )
-                        Text(
-                            text = "|",
-                            fontFamily = AmpwGenMono,
-                            fontSize = 12.sp,
-                            color = AmpwGenColors.BorderStrong,
-                        )
-                        Text(
-                            text = "SecureRandom",
-                            fontFamily = AmpwGenMono,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = AmpwGenColors.TextMuted,
+                        FooterLink(
+                            label = "\u2615 Support",
+                            onClick = { uriHandler.openUri("https://ko-fi.com/amatesi") },
                         )
                     }
                 }
@@ -457,63 +447,153 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
 }
 
 @Composable
+private fun FooterLink(
+    label: String,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        style = TextStyle(
+            color = AmpwGenColors.TextPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            shadow = Shadow(
+                color = Color(0x73000000),
+                offset = Offset(0f, 1f),
+                blurRadius = 2f,
+            ),
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
 private fun ActionButtons(
     modifier: Modifier,
     onNewPassphrase: () -> Unit,
     onCopy: () -> Unit,
 ) {
-    val primaryHover = remember { MutableInteractionSource() }
-    val isPrimaryHovered by primaryHover.collectIsHoveredAsState()
+    val buttonTextStyle = TextStyle(
+        color = AmpwGenColors.TextPrimary,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 0.3.sp,
+        shadow = Shadow(
+            color = Color(0x47000000),
+            offset = Offset(0f, 1f),
+            blurRadius = 2f,
+        ),
+    )
+
+    val primaryInteraction = remember { MutableInteractionSource() }
+    val isPrimaryHovered by primaryInteraction.collectIsHoveredAsState()
+    val isPrimaryPressed by primaryInteraction.collectIsPressedAsState()
 
     Button(
         onClick = onNewPassphrase,
+        interactionSource = primaryInteraction,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (isPrimaryHovered) AmpwGenColors.AccentHover else AmpwGenColors.Accent,
+            containerColor = when {
+                isPrimaryPressed -> AmpwGenColors.AccentActive
+                isPrimaryHovered -> AmpwGenColors.AccentHover
+                else -> AmpwGenColors.Accent
+            },
             contentColor = AmpwGenColors.TextPrimary,
         ),
         border = BorderStroke(
             2.dp,
-            if (isPrimaryHovered) AmpwGenColors.TextPrimary else AmpwGenColors.AccentBorder,
+            if (isPrimaryHovered || isPrimaryPressed) AmpwGenColors.TextPrimary else AmpwGenColors.AccentBorder,
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         modifier = modifier
             .heightIn(min = 52.dp)
-            .hoverable(primaryHover),
+            .hoverable(primaryInteraction),
     ) {
-        Text(
-            text = "+  New passphrase",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.3.sp,
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlusVectorIcon(modifier = Modifier.size(18.dp))
+            Text(text = "New passphrase", style = buttonTextStyle)
+        }
     }
 
-    val secondaryHover = remember { MutableInteractionSource() }
-    val isSecondaryHovered by secondaryHover.collectIsHoveredAsState()
+    val secondaryInteraction = remember { MutableInteractionSource() }
+    val isSecondaryHovered by secondaryInteraction.collectIsHoveredAsState()
+    val isSecondaryPressed by secondaryInteraction.collectIsPressedAsState()
 
     Button(
         onClick = onCopy,
+        interactionSource = secondaryInteraction,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (isSecondaryHovered) AmpwGenColors.Accent else AmpwGenColors.AccentSoft,
+            containerColor = when {
+                isSecondaryPressed -> AmpwGenColors.AccentActive
+                isSecondaryHovered -> AmpwGenColors.Accent
+                else -> AmpwGenColors.AccentSoft
+            },
             contentColor = AmpwGenColors.TextPrimary,
         ),
         border = BorderStroke(
             2.dp,
-            if (isSecondaryHovered) AmpwGenColors.TextPrimary else AmpwGenColors.Accent,
+            if (isSecondaryHovered || isSecondaryPressed) AmpwGenColors.TextPrimary else AmpwGenColors.Accent,
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         modifier = modifier
             .heightIn(min = 52.dp)
-            .hoverable(secondaryHover),
+            .hoverable(secondaryInteraction),
     ) {
-        Text(
-            text = "Copy",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.3.sp,
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CopyVectorIcon(modifier = Modifier.size(18.dp))
+            Text(text = "Copy", style = buttonTextStyle)
+        }
+    }
+}
+
+@Composable
+private fun PlusVectorIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val pad = size.width * 0.21f
+        drawLine(Color.White, Offset(cx, pad), Offset(cx, size.height - pad), strokeWidth = stroke.width, cap = StrokeCap.Round)
+        drawLine(Color.White, Offset(pad, cy), Offset(size.width - pad, cy), strokeWidth = stroke.width, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun CopyVectorIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val s = size.width / 24f
+        val stroke = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Front rounded square (x=9..20, y=9..20, rx=2)
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(9f * s, 9f * s),
+            size = Size(11f * s, 11f * s),
+            cornerRadius = CornerRadius(2f * s, 2f * s),
+            style = stroke,
         )
+        // Back overlapping sheet path: M5 15 H4 a2 2 0 0 1 -2 -2 V4 a2 2 0 0 1 2 -2 h9 a2 2 0 0 1 2 2 v1
+        val backPath = Path().apply {
+            moveTo(5f * s, 15f * s)
+            lineTo(4f * s, 15f * s)
+            quadraticTo(2f * s, 15f * s, 2f * s, 13f * s)
+            lineTo(2f * s, 4f * s)
+            quadraticTo(2f * s, 2f * s, 4f * s, 2f * s)
+            lineTo(13f * s, 2f * s)
+            quadraticTo(15f * s, 2f * s, 15f * s, 4f * s)
+            lineTo(15f * s, 5f * s)
+        }
+        drawPath(path = backPath, color = Color.White, style = stroke)
     }
 }
 
@@ -535,9 +615,16 @@ private fun WordsControl(
         ) {
             Text(
                 text = "Words",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = AmpwGenColors.TextPrimary,
+                style = TextStyle(
+                    color = AmpwGenColors.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    shadow = Shadow(
+                        color = Color(0x47000000),
+                        offset = Offset(0f, 1f),
+                        blurRadius = 2f,
+                    ),
+                ),
             )
             Text(
                 text = wordCount.toString(),
@@ -633,9 +720,16 @@ private fun SeparatorControl(
     ) {
         Text(
             text = "Separator",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = AmpwGenColors.TextPrimary,
+            style = TextStyle(
+                color = AmpwGenColors.TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                shadow = Shadow(
+                    color = Color(0x47000000),
+                    offset = Offset(0f, 1f),
+                    blurRadius = 2f,
+                ),
+            ),
         )
 
         Box(modifier = Modifier.fillMaxWidth()) {
