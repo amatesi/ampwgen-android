@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -19,7 +20,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -82,10 +86,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -114,6 +121,7 @@ import kotlin.math.sign
 fun AmpwGenScreen(generator: PassphraseGenerator) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val uriHandler = LocalUriHandler.current
 
     var wordCount by rememberSaveable { mutableIntStateOf(PassphraseGenerator.DEFAULT_WORDS) }
@@ -287,7 +295,7 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                     }
                 }
 
-                // Centered generator stage with downward-only liquid-metal / pebble-in-water physics (GPU-only, zero idle redraws)
+                // Centered generator stage with iOS-grade critically-damped spring + velocity handoff (zero coroutine-per-touch lag)
                 val scope = rememberCoroutineScope()
                 val rubberBandY = remember { Animatable(0f) }
                 val rippleProgress = remember { Animatable(1f) }
@@ -304,91 +312,106 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                         .fillMaxWidth()
                         .clipToBounds()
                         .pointerInput(maxPullPx, resistancePx) {
-                            var rawDragY = 0f
-                            // Buoyant, slow liquid-metal settle (2-3 silky waves like a pebble in water)
-                            val liquidSpring = spring<Float>(
-                                dampingRatio = 0.42f,
-                                stiffness = 95f,
-                                visibilityThreshold = 0.05f,
+                            // Apple-style near-critically-damped glide (zero jelly wobble, buttery deceleration)
+                            val iosGlideSpring = spring<Float>(
+                                dampingRatio = 0.86f,
+                                stiffness = 240f,
+                                visibilityThreshold = 0.01f,
                             )
-                            detectVerticalDragGestures(
-                                onDragStart = {
-                                    isDragging = true
-                                    val cur = rubberBandY.value.coerceIn(0f, maxPullPx * 0.95f)
-                                    rawDragY = if (cur < 0.5f) {
-                                        0f
-                                    } else {
-                                        (cur * resistancePx) / (maxPullPx - cur)
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var initialOver = 0f
+                                val dragStart = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
+                                    if (over > 0f) {
+                                        change.consume()
+                                        initialOver = over
                                     }
-                                    armedForRegenerate = (cur / maxPullPx) >= triggerFraction
-                                },
-                                onVerticalDrag = { _, dragAmount ->
-                                    // Strictly downward-only: never overlaps the logo above
-                                    rawDragY = (rawDragY + dragAmount).coerceAtLeast(0f)
+                                }
+                                if (dragStart == null || initialOver <= 0f) return@awaitEachGesture
+
+                                val velocityTracker = VelocityTracker()
+                                velocityTracker.addPosition(dragStart.uptimeMillis, dragStart.position)
+
+                                isDragging = true
+                                val cur = rubberBandY.value.coerceIn(0f, maxPullPx * 0.95f)
+                                var rawDragY = if (cur < 0.5f) {
+                                    initialOver
+                                } else {
+                                    ((cur * resistancePx) / (maxPullPx - cur)) + initialOver
+                                }
+
+                                val startEasedY = (maxPullPx * rawDragY) / (rawDragY + resistancePx)
+                                scope.launch { rubberBandY.snapTo(startEasedY) }
+                                armedForRegenerate = (startEasedY / maxPullPx) >= triggerFraction
+
+                                val completed = verticalDrag(dragStart.id) { change ->
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                    val dy = change.positionChange().y
+                                    rawDragY = (rawDragY + dy).coerceAtLeast(0f)
+                                    if (rawDragY > 0f) {
+                                        change.consume()
+                                    }
                                     val easedY = (maxPullPx * rawDragY) / (rawDragY + resistancePx)
                                     val nowArmed = (easedY / maxPullPx) >= triggerFraction
                                     if (nowArmed && !armedForRegenerate) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     }
                                     armedForRegenerate = nowArmed
                                     scope.launch { rubberBandY.snapTo(easedY) }
-                                },
-                                onDragEnd = {
-                                    val shouldRegenerate = armedForRegenerate
-                                    val pulledEnoughForRipple = rubberBandY.value > maxPullPx * 0.18f
-                                    rawDragY = 0f
-                                    isDragging = false
-                                    armedForRegenerate = false
-                                    if (shouldRegenerate) {
-                                        regenerate()
+                                }
+
+                                val shouldRegenerate = completed && armedForRegenerate
+                                val pulledEnoughForRipple = rubberBandY.value > maxPullPx * 0.18f
+                                val releaseVelocityY = (velocityTracker.calculateVelocity().y * 0.35f)
+                                    .coerceIn(-1200f, 1200f)
+
+                                isDragging = false
+                                armedForRegenerate = false
+
+                                if (shouldRegenerate) {
+                                    val confirmConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                        HapticFeedbackConstants.CONFIRM
+                                    } else {
+                                        HapticFeedbackConstants.CLOCK_TICK
                                     }
-                                    scope.launch { rubberBandY.animateTo(0f, animationSpec = liquidSpring) }
-                                    if (pulledEnoughForRipple) {
-                                        scope.launch {
-                                            rippleProgress.snapTo(0f)
-                                            rippleProgress.animateTo(
-                                                targetValue = 1f,
-                                                animationSpec = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
-                                            )
-                                        }
+                                    view.performHapticFeedback(confirmConstant)
+                                    regenerate()
+                                }
+
+                                scope.launch {
+                                    rubberBandY.animateTo(
+                                        targetValue = 0f,
+                                        initialVelocity = releaseVelocityY,
+                                        animationSpec = iosGlideSpring,
+                                    )
+                                }
+                                if (pulledEnoughForRipple) {
+                                    scope.launch {
+                                        rippleProgress.snapTo(0f)
+                                        rippleProgress.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+                                        )
                                     }
-                                },
-                                onDragCancel = {
-                                    rawDragY = 0f
-                                    isDragging = false
-                                    armedForRegenerate = false
-                                    scope.launch { rubberBandY.animateTo(0f, animationSpec = liquidSpring) }
-                                },
-                            )
+                                }
+                            }
                         }
                         .padding(horizontal = if (isWideWindow) 28.dp else 16.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Expanding concentric water-ripple rings on release (pure GPU Canvas, 0 frames at rest)
+                    // Subtle expanding water-ripple ring on release (pure GPU Canvas, 0 frames at rest)
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val p = rippleProgress.value
                         if (p in 0.001f..0.999f) {
                             val center = Offset(size.width / 2f, size.height / 2f)
-                            val maxRadius = max(size.width, size.height) * 0.65f
+                            val maxRadius = max(size.width, size.height) * 0.62f
                             val fade = (1f - p) * (1f - p)
-                            // Primary ripple wave
                             drawCircle(
-                                color = AmpwGenColors.ToastYellow.copy(alpha = 0.34f * fade),
+                                color = AmpwGenColors.ToastYellow.copy(alpha = 0.24f * fade),
                                 radius = maxRadius * p,
                                 center = center,
-                                style = Stroke(width = (3.5.dp.toPx() * (1f - p * 0.6f)).coerceAtLeast(1f)),
+                                style = Stroke(width = (2.8.dp.toPx() * (1f - p * 0.6f)).coerceAtLeast(1f)),
                             )
-                            // Secondary trailing wave
-                            val p2 = ((p - 0.14f) / 0.86f).coerceIn(0f, 1f)
-                            if (p2 > 0f) {
-                                val fade2 = (1f - p2) * (1f - p2)
-                                drawCircle(
-                                    color = AmpwGenColors.BgLight.copy(alpha = 0.28f * fade2),
-                                    radius = maxRadius * p2,
-                                    center = center,
-                                    style = Stroke(width = (2.2.dp.toPx() * (1f - p2 * 0.5f)).coerceAtLeast(1f)),
-                                )
-                            }
                         }
                     }
 
@@ -414,7 +437,7 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                         )
                     }
 
-                    // Main frosted generator panel — all animation reads happen strictly inside graphicsLayer (zero recompositions)
+                    // Main frosted generator panel — GPU-only transform (crisp text, zero recompositions during glide)
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = AmpwGenColors.Surface,
@@ -427,13 +450,11 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                             .widthIn(max = 820.dp)
                             .graphicsLayer {
                                 val y = rubberBandY.value
-                                val signedNorm = (y / maxPullPx).coerceIn(-0.4f, 1f)
+                                val stretch = (y / maxPullPx).coerceIn(0f, 1f)
+                                val scale = 1f - (stretch * 0.015f)
                                 translationY = y
-                                // Volume-preserving liquid-metal squash & stretch
-                                scaleY = 1f + (signedNorm * 0.022f)
-                                scaleX = 1f - (signedNorm * 0.014f)
-                                rotationX = -signedNorm * 4.2f
-                                cameraDistance = 16f * density.density
+                                scaleX = scale
+                                scaleY = scale
                             },
                     ) {
                         Column(
