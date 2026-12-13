@@ -8,7 +8,7 @@ import android.os.Build
 import android.os.PersistableBundle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -287,14 +287,16 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                     }
                 }
 
-                // Centered generator stage with downward-only hypnotic rubber-band physics (zero overlap, zero idle redraws)
+                // Centered generator stage with downward-only liquid-metal / pebble-in-water physics (GPU-only, zero idle redraws)
                 val scope = rememberCoroutineScope()
                 val rubberBandY = remember { Animatable(0f) }
+                val rippleProgress = remember { Animatable(1f) }
                 val density = LocalDensity.current
                 val maxPullPx = with(density) { 88.dp.toPx() }
                 val resistancePx = with(density) { 180.dp.toPx() }
                 val triggerFraction = 0.65f
                 var armedForRegenerate by remember { mutableStateOf(false) }
+                var isDragging by remember { mutableStateOf(false) }
 
                 Box(
                     modifier = Modifier
@@ -303,13 +305,15 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                         .clipToBounds()
                         .pointerInput(maxPullPx, resistancePx) {
                             var rawDragY = 0f
-                            val releaseSpring = spring<Float>(
-                                dampingRatio = 0.62f,
-                                stiffness = 220f,
+                            // Buoyant, slow liquid-metal settle (2-3 silky waves like a pebble in water)
+                            val liquidSpring = spring<Float>(
+                                dampingRatio = 0.42f,
+                                stiffness = 95f,
+                                visibilityThreshold = 0.05f,
                             )
                             detectVerticalDragGestures(
                                 onDragStart = {
-                                    // Recover equivalent downward raw drag if caught mid-return
+                                    isDragging = true
                                     val cur = rubberBandY.value.coerceIn(0f, maxPullPx * 0.95f)
                                     rawDragY = if (cur < 0.5f) {
                                         0f
@@ -331,33 +335,65 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                                 },
                                 onDragEnd = {
                                     val shouldRegenerate = armedForRegenerate
+                                    val pulledEnoughForRipple = rubberBandY.value > maxPullPx * 0.18f
                                     rawDragY = 0f
+                                    isDragging = false
                                     armedForRegenerate = false
                                     if (shouldRegenerate) {
                                         regenerate()
                                     }
-                                    scope.launch { rubberBandY.animateTo(0f, animationSpec = releaseSpring) }
+                                    scope.launch { rubberBandY.animateTo(0f, animationSpec = liquidSpring) }
+                                    if (pulledEnoughForRipple) {
+                                        scope.launch {
+                                            rippleProgress.snapTo(0f)
+                                            rippleProgress.animateTo(
+                                                targetValue = 1f,
+                                                animationSpec = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+                                            )
+                                        }
+                                    }
                                 },
                                 onDragCancel = {
                                     rawDragY = 0f
+                                    isDragging = false
                                     armedForRegenerate = false
-                                    scope.launch { rubberBandY.animateTo(0f, animationSpec = releaseSpring) }
+                                    scope.launch { rubberBandY.animateTo(0f, animationSpec = liquidSpring) }
                                 },
                             )
                         }
                         .padding(horizontal = if (isWideWindow) 28.dp else 16.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val stretchFraction = (rubberBandY.value / maxPullPx).coerceIn(0f, 1f)
-                    val elasticScale = 1f - (stretchFraction * 0.025f)
-                    val cardBorderColor = lerp(
-                        AmpwGenColors.BorderSubtle,
-                        AmpwGenColors.ToastYellow,
-                        stretchFraction * 0.85f,
-                    )
+                    // Expanding concentric water-ripple rings on release (pure GPU Canvas, 0 frames at rest)
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val p = rippleProgress.value
+                        if (p in 0.001f..0.999f) {
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val maxRadius = max(size.width, size.height) * 0.65f
+                            val fade = (1f - p) * (1f - p)
+                            // Primary ripple wave
+                            drawCircle(
+                                color = AmpwGenColors.ToastYellow.copy(alpha = 0.34f * fade),
+                                radius = maxRadius * p,
+                                center = center,
+                                style = Stroke(width = (3.5.dp.toPx() * (1f - p * 0.6f)).coerceAtLeast(1f)),
+                            )
+                            // Secondary trailing wave
+                            val p2 = ((p - 0.14f) / 0.86f).coerceIn(0f, 1f)
+                            if (p2 > 0f) {
+                                val fade2 = (1f - p2) * (1f - p2)
+                                drawCircle(
+                                    color = AmpwGenColors.BgLight.copy(alpha = 0.28f * fade2),
+                                    radius = maxRadius * p2,
+                                    center = center,
+                                    style = Stroke(width = (2.2.dp.toPx() * (1f - p2 * 0.5f)).coerceAtLeast(1f)),
+                                )
+                            }
+                        }
+                    }
 
-                    // Subtle starlight cue revealed in the space opened above the card as you pull down
-                    if (stretchFraction > 0.08f) {
+                    // Subtle starlight cue revealed in the space opened above the card while dragging
+                    if (isDragging) {
                         Text(
                             text = if (armedForRegenerate) "\u2726 Release for new passphrase \u2726" else "\u2193 Pull to refresh",
                             fontFamily = AmpwGenMono,
@@ -368,7 +404,8 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                                 .align(Alignment.TopCenter)
                                 .padding(top = 4.dp)
                                 .graphicsLayer {
-                                    alpha = ((stretchFraction - 0.08f) / 0.35f).coerceIn(0f, 1f)
+                                    val stretch = (rubberBandY.value / maxPullPx).coerceIn(0f, 1f)
+                                    alpha = ((stretch - 0.08f) / 0.35f).coerceIn(0f, 1f)
                                     translationY = rubberBandY.value * 0.25f
                                     val cueScale = if (armedForRegenerate) 1.04f else 0.96f
                                     scaleX = cueScale
@@ -377,22 +414,25 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                         )
                     }
 
-                    // Main frosted generator panel
+                    // Main frosted generator panel — all animation reads happen strictly inside graphicsLayer (zero recompositions)
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = AmpwGenColors.Surface,
                         border = BorderStroke(
-                            width = (1f + stretchFraction * 0.8f).dp,
-                            color = cardBorderColor,
+                            width = if (armedForRegenerate) 1.8.dp else 1.dp,
+                            color = if (armedForRegenerate) AmpwGenColors.ToastYellow else AmpwGenColors.BorderSubtle,
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 820.dp)
                             .graphicsLayer {
-                                translationY = rubberBandY.value
-                                scaleX = elasticScale
-                                scaleY = elasticScale
-                                rotationX = -stretchFraction * 4.5f
+                                val y = rubberBandY.value
+                                val signedNorm = (y / maxPullPx).coerceIn(-0.4f, 1f)
+                                translationY = y
+                                // Volume-preserving liquid-metal squash & stretch
+                                scaleY = 1f + (signedNorm * 0.022f)
+                                scaleX = 1f - (signedNorm * 0.014f)
+                                rotationX = -signedNorm * 4.2f
                                 cameraDistance = 16f * density.density
                             },
                     ) {
