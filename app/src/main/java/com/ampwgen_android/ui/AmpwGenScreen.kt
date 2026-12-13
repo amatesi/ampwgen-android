@@ -66,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -78,6 +79,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -285,46 +287,60 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                     }
                 }
 
-                // Centered generator stage with progressive asymptotic rubber-band physics (zero idle redraws)
+                // Centered generator stage with downward-only hypnotic rubber-band physics (zero overlap, zero idle redraws)
                 val scope = rememberCoroutineScope()
                 val rubberBandY = remember { Animatable(0f) }
                 val density = LocalDensity.current
-                val maxPullPx = with(density) { 140.dp.toPx() }
-                val resistancePx = with(density) { 220.dp.toPx() }
+                val maxPullPx = with(density) { 88.dp.toPx() }
+                val resistancePx = with(density) { 180.dp.toPx() }
+                val triggerFraction = 0.65f
+                var armedForRegenerate by remember { mutableStateOf(false) }
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .clipToBounds()
                         .pointerInput(maxPullPx, resistancePx) {
                             var rawDragY = 0f
                             val releaseSpring = spring<Float>(
-                                dampingRatio = 0.58f,
-                                stiffness = 280f,
+                                dampingRatio = 0.62f,
+                                stiffness = 220f,
                             )
                             detectVerticalDragGestures(
                                 onDragStart = {
-                                    // Recover equivalent raw drag if user catches the card mid-bounce
-                                    val cur = rubberBandY.value.coerceIn(-maxPullPx * 0.95f, maxPullPx * 0.95f)
-                                    val absCur = abs(cur)
-                                    rawDragY = if (absCur < 0.5f) {
+                                    // Recover equivalent downward raw drag if caught mid-return
+                                    val cur = rubberBandY.value.coerceIn(0f, maxPullPx * 0.95f)
+                                    rawDragY = if (cur < 0.5f) {
                                         0f
                                     } else {
-                                        sign(cur) * (absCur * resistancePx) / (maxPullPx - absCur)
+                                        (cur * resistancePx) / (maxPullPx - cur)
                                     }
+                                    armedForRegenerate = (cur / maxPullPx) >= triggerFraction
                                 },
                                 onVerticalDrag = { _, dragAmount ->
-                                    rawDragY += dragAmount
-                                    val absDrag = abs(rawDragY)
-                                    val easedY = sign(rawDragY) * (maxPullPx * absDrag) / (absDrag + resistancePx)
+                                    // Strictly downward-only: never overlaps the logo above
+                                    rawDragY = (rawDragY + dragAmount).coerceAtLeast(0f)
+                                    val easedY = (maxPullPx * rawDragY) / (rawDragY + resistancePx)
+                                    val nowArmed = (easedY / maxPullPx) >= triggerFraction
+                                    if (nowArmed && !armedForRegenerate) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                    armedForRegenerate = nowArmed
                                     scope.launch { rubberBandY.snapTo(easedY) }
                                 },
                                 onDragEnd = {
+                                    val shouldRegenerate = armedForRegenerate
                                     rawDragY = 0f
+                                    armedForRegenerate = false
+                                    if (shouldRegenerate) {
+                                        regenerate()
+                                    }
                                     scope.launch { rubberBandY.animateTo(0f, animationSpec = releaseSpring) }
                                 },
                                 onDragCancel = {
                                     rawDragY = 0f
+                                    armedForRegenerate = false
                                     scope.launch { rubberBandY.animateTo(0f, animationSpec = releaseSpring) }
                                 },
                             )
@@ -332,14 +348,43 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                         .padding(horizontal = if (isWideWindow) 28.dp else 16.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val stretchFraction = (abs(rubberBandY.value) / maxPullPx).coerceIn(0f, 1f)
-                    val elasticScale = 1f - (stretchFraction * 0.015f)
+                    val stretchFraction = (rubberBandY.value / maxPullPx).coerceIn(0f, 1f)
+                    val elasticScale = 1f - (stretchFraction * 0.025f)
+                    val cardBorderColor = lerp(
+                        AmpwGenColors.BorderSubtle,
+                        AmpwGenColors.ToastYellow,
+                        stretchFraction * 0.85f,
+                    )
+
+                    // Subtle starlight cue revealed in the space opened above the card as you pull down
+                    if (stretchFraction > 0.08f) {
+                        Text(
+                            text = if (armedForRegenerate) "\u2726 Release for new passphrase \u2726" else "\u2193 Pull to refresh",
+                            fontFamily = AmpwGenMono,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = if (armedForRegenerate) AmpwGenColors.ToastYellow else AmpwGenColors.TextMuted,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 4.dp)
+                                .graphicsLayer {
+                                    alpha = ((stretchFraction - 0.08f) / 0.35f).coerceIn(0f, 1f)
+                                    translationY = rubberBandY.value * 0.25f
+                                    val cueScale = if (armedForRegenerate) 1.04f else 0.96f
+                                    scaleX = cueScale
+                                    scaleY = cueScale
+                                },
+                        )
+                    }
 
                     // Main frosted generator panel
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = AmpwGenColors.Surface,
-                        border = BorderStroke(1.dp, AmpwGenColors.BorderSubtle),
+                        border = BorderStroke(
+                            width = (1f + stretchFraction * 0.8f).dp,
+                            color = cardBorderColor,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 820.dp)
@@ -347,6 +392,8 @@ fun AmpwGenScreen(generator: PassphraseGenerator) {
                                 translationY = rubberBandY.value
                                 scaleX = elasticScale
                                 scaleY = elasticScale
+                                rotationX = -stretchFraction * 4.5f
+                                cameraDistance = 16f * density.density
                             },
                     ) {
                         Column(
